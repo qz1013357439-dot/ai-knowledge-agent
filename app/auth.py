@@ -1,0 +1,36 @@
+"""认证模块 — JWT 依赖注入 + 登录 / 当前用户接口"""
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from app.database import SessionLocal
+from app.models import User
+from app.security import decode_access_token, verify_password, create_access_token
+from app.crud import get_user_by_id, get_user_by_username
+
+security_scheme = HTTPBearer()
+
+
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security_scheme)) -> User:
+    """从 JWT 解析当前用户（FastAPI 依赖注入）"""
+    token = credentials.credentials
+    try:
+        payload = decode_access_token(token)
+        user_id = int(payload.get("sub"))
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="令牌无效或已过期")
+
+    db = SessionLocal()
+    try:
+        user = get_user_by_id(db, user_id)
+        if not user or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在或已禁用")
+        return user
+    finally:
+        db.close()
+
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """要求管理员角色"""
+    if current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="仅管理员可执行此操作")
+    return current_user
