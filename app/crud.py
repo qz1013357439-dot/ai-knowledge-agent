@@ -96,6 +96,18 @@ def get_conversation(db, conversation_id: int) -> Conversation | None:
     return db.query(Conversation).filter(Conversation.id == conversation_id).first()
 
 
+def get_user_conversations(db, user_id: int, limit: int = 50) -> list[Conversation]:
+    """获取用户最近的 N 个会话（按更新时间倒序）"""
+    return (
+        db.query(Conversation)
+        .filter(Conversation.user_id == user_id)
+        .filter(Conversation.deleted_at.is_(None))
+        .order_by(Conversation.updated_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+
 def bump_conversation_count(db, conv: Conversation):
     """会话消息数 +1，更新活跃时间"""
     conv.message_count = (conv.message_count or 0) + 1
@@ -145,6 +157,17 @@ def save_message(
     return msg
 
 
+def get_chat_history(db, conversation_id: int, limit: int = 20) -> list[ChatHistory]:
+    """获取会话最近的 N 条消息"""
+    return (
+        db.query(ChatHistory)
+        .filter(ChatHistory.conversation_id == conversation_id)
+        .order_by(ChatHistory.created_at.desc())
+        .limit(limit)
+        .all()[::-1]  # 反转回时间正序
+    )
+
+
 # ============================================================
 # Document
 # ============================================================
@@ -173,3 +196,40 @@ def save_document(
     db.commit()
     db.refresh(doc)
     return doc
+
+
+def get_documents(db, keyword: str | None = None, limit: int = 50) -> list[Document]:
+    """文档列表，支持按文件名搜索"""
+    q = db.query(Document).filter(Document.deleted_at.is_(None))
+    if keyword:
+        q = q.filter(Document.filename.ilike(f"%{keyword}%"))
+    return q.order_by(Document.created_at.desc()).limit(limit).all()
+
+
+def delete_document(db, doc_id: int) -> bool:
+    """软删除文档"""
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        return False
+    doc.deleted_at = datetime.utcnow()
+    db.commit()
+    return True
+
+
+def get_dashboard_stats(db):
+    """Dashboard 统计数据"""
+    from sqlalchemy import func as _func
+    return {
+        "user_count": db.query(_func.count(User.id)).filter(User.deleted_at.is_(None)).scalar() or 0,
+        "document_count": db.query(_func.count(Document.id)).filter(Document.deleted_at.is_(None)).scalar() or 0,
+        "conversation_count": db.query(_func.count(Conversation.id)).filter(Conversation.deleted_at.is_(None)).scalar() or 0,
+        "chat_count": db.query(_func.count(ChatHistory.id)).scalar() or 0,
+        "recent_documents": [
+            {"id": d.id, "filename": d.filename, "file_type": d.file_type, "status": d.status, "created_at": d.created_at.isoformat() if d.created_at else None}
+            for d in db.query(Document).filter(Document.deleted_at.is_(None)).order_by(Document.created_at.desc()).limit(5).all()
+        ],
+        "recent_conversations": [
+            {"id": c.id, "title": c.title or "新的对话", "message_count": c.message_count or 0, "updated_at": c.updated_at.isoformat() if c.updated_at else None}
+            for c in db.query(Conversation).filter(Conversation.deleted_at.is_(None)).order_by(Conversation.updated_at.desc()).limit(5).all()
+        ],
+    }

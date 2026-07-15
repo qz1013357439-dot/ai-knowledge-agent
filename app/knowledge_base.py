@@ -27,12 +27,26 @@ def split_text(docs, chunk_size=500, chunk_overlap=50):
     return chunks
 
 def create_vector_db(chunks, embeddings, save_path="./data/faiss_index"):
+    """创建或增量追加 FAISS 向量库"""
     os.makedirs(save_path, exist_ok=True)
-    vector_store = FAISS.from_documents(chunks, embeddings)
+
+    # 已有索引则增量追加，否则新建
+    if os.path.exists(os.path.join(save_path, "index.faiss")):
+        vector_store = FAISS.load_local(
+            save_path, embeddings, allow_dangerous_deserialization=True
+        )
+        vector_store.add_documents(chunks)
+    else:
+        vector_store = FAISS.from_documents(chunks, embeddings)
+
     vector_store.save_local(save_path)
     return vector_store
 
 def load_vector_db(save_path="./data/faiss_index", embeddings=None):
+    """加载 FAISS 向量库，索引不存在时返回 None（不崩溃）"""
+    index_path = os.path.join(save_path, "index.faiss")
+    if not os.path.exists(index_path):
+        return None
     db = FAISS.load_local(
         save_path,
         embeddings,

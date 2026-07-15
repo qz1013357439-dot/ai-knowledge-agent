@@ -1,5 +1,6 @@
 """认证模块 — JWT 依赖注入 + 登录 / 当前用户接口"""
 
+import logging
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.database import SessionLocal
@@ -7,6 +8,7 @@ from app.models import User
 from app.security import decode_access_token, verify_password, create_access_token
 from app.crud import get_user_by_id, get_user_by_username
 
+logger = logging.getLogger("rag-api.auth")
 security_scheme = HTTPBearer()
 
 
@@ -16,7 +18,26 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
     try:
         payload = decode_access_token(token)
         user_id = int(payload.get("sub"))
-    except Exception:
+    except Exception as e:
+        # ---- 临时调试日志 ----
+        import jwt as _jwt
+        exc_type = type(e).__name__
+        try:
+            unverified = _jwt.decode(token, options={"verify_signature": False})
+            exp_ts = unverified.get("exp")
+            if exp_ts:
+                from datetime import datetime, timezone
+                exp_dt = datetime.fromtimestamp(exp_ts, tz=timezone.utc)
+                now_dt = datetime.now(timezone.utc)
+                logger.warning(
+                    f"[AUTH] JWT rejected — exception={exc_type}, "
+                    f"exp={exp_dt.isoformat()}, server_utc={now_dt.isoformat()}"
+                )
+            else:
+                logger.warning(f"[AUTH] JWT rejected — exception={exc_type}, no exp claim")
+        except Exception:
+            logger.warning(f"[AUTH] JWT rejected — exception={exc_type}, cannot decode payload")
+        # ---- 临时调试日志结束 ----
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="令牌无效或已过期")
 
     db = SessionLocal()

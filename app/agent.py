@@ -3,39 +3,103 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 from langgraph.prebuilt import create_react_agent
 from app.knowledge_base import load_vector_db, search_from_kb
 from langchain_core.tools import tool
+from langchain_core.messages import HumanMessage, AIMessage
 from app.config import OPENAI_API_KEY, OPENAI_BASE_URL, MODEL_NAME
+import logging
 
-# 延迟初始化：模块导入时不创建 LLM 和 Agent
+logger = logging.getLogger("rag-api.agent")
+
+# 延迟初始化：模块导入时不创建 LLM、Agent、Embeddings
 _llm = None
 _agent = None
+_embeddings = None
 
-# 改用本地BGE‑small‑zh‑v1.5向量模型，不再依赖OpenAIEmbeddings
-# 注意：embeddings 保持模块级初始化，因为 /upload 接口需要它
-embeddings = HuggingFaceEmbeddings(model_name="BAAI/bge-small-zh-v1.5")
+# 缓存当前 LLM 参数，变化时重建
+_cached_params: dict = {}
+
+
+def get_embeddings():
+    """延迟加载 BGE 模型（首次调用时才下载/加载）"""
+    global _embeddings
+    if _embeddings is None:
+        _embeddings = HuggingFaceEmbeddings(model_name="BAAI/bge-small-zh-v1.5")
+    return _embeddings
+
+
+# 兼容旧引用
+embeddings = None  # 模块导入时不触发加载，通过 get_embeddings() 获取
 
 # 定义检索工具
 @tool
 def knowledge_search(query: str):
-    """文档相关的问题才调用该工具"""
-    vector_db = load_vector_db(embeddings=embeddings)
+    """当用户询问文档内容、公司信息、业务、产品、技术等知识库相关问题时必须调用此工具"""
+    emb = get_embeddings()
+    vector_db = load_vector_db(embeddings=emb)
+    if vector_db is None:
+        return "知识库暂无文档，请先上传文档后再提问。"
     docs = search_from_kb(vector_db, query)
     content = "\n".join([doc.page_content for doc in docs])
     return content
 
-def _get_agent():
-    """延迟初始化 LLM 和 Agent（首次调用 /chat 时才创建）"""
-    global _llm, _agent
-    if _agent is None:
-        _llm = ChatOpenAI(
-            api_key=OPENAI_API_KEY,
-            base_url=OPENAI_BASE_URL,
-            model=MODEL_NAME,
-            temperature=0.1
-        )
-        _agent = create_react_agent(_llm, [knowledge_search])
+def _get_agent(temperature: float = 0.1, top_p: float = 0.9, max_tokens: int = 2048):
+    """延迟初始化 LLM 和 Agent，参数变化时自动重建"""
+    global _llm, _agent, _cached_params
+
+    current = {"temperature": temperature, "top_p": top_p, "max_tokens": max_tokens}
+    if _agent is not None and _cached_params == current:
+        return _agent
+
+    logger.info(f"创建 Agent: temperature={temperature}, top_p={top_p}, max_tokens={max_tokens}")
+    _llm = ChatOpenAI(
+        api_key=OPENAI_API_KEY,
+        base_url=OPENAI_BASE_URL,
+        model=MODEL_NAME,
+        temperature=temperature,
+        top_p=top_p,
+        max_tokens=max_tokens,
+    )
+    _agent = create_react_agent(_llm, [knowledge_search])
+    _cached_params = current
     return _agent
 
-def get_answer(user_query: str):
-    agent = _get_agent()
-    resp = agent.invoke({"messages": [("human", user_query)]})
-    return resp["messages"][-1].content
+def get_answer(
+    user_query: str,
+    history: list[dict] | None = None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    max_tokens: int | None = None,
+):
+    """调用 Agent 回答问题，支持多轮对话 + LLM 动态参数
+
+    history 格式: [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}, ...]
+    """
+    agent = _get_agent(
+        temperature=temperature if temperature is not None else 0.1,
+        top_p=top_p if top_p is not None else 0.9,
+        max_tokens=max_tokens if max_tokens is not None else 2048,
+    )
+    messages = []
+
+    # 加载历史消息（统一使用 LangChain Message 对象）
+    if history:
+        for msg in history:
+            if msg["role"] == "user":
+                messages.append(HumanMessage(content=msg["content"]))
+            elif msg["role"] == "assistant":
+                messages.append(AIMessage(content=msg["content"]))
+
+    # 当前问题（不使用元组简写，统一为 HumanMessage）
+    messages.append(HumanMessage(content=user_query))
+
+    resp = agent.invoke({"messages": messages})
+
+    # 倒序查找最后一个有实际内容的 AIMessage
+    # ReAct Agent 的返回中可能包含 ToolMessage / 空 AIMessage
+    for msg in reversed(resp["messages"]):
+        if isinstance(msg, AIMessage) and msg.content and msg.content.strip():
+            logger.info(f"Agent 返回回答，长度: {len(msg.content)} 字符")
+            return msg.content
+
+    # 兜底：如果没有任何有效 AIMessage（极端情况）
+    logger.warning(f"Agent 未返回有效 AIMessage，消息总数: {len(resp['messages'])}")
+    return "[Agent 未生成有效回答，请重试]"
