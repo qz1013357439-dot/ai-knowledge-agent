@@ -2,15 +2,15 @@ import logging
 import os
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Depends
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from openai import OpenAIError
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.agent import get_answer, get_embeddings
+from app.agent import get_answer, get_answer_stream, get_embeddings
 from app.knowledge_base import load_document, split_text, create_vector_db
 from app.database import SessionLocal, init_db
-from app.models import User
+from app.models import User, Conversation
 from app.crud import (
     create_conversation,
     get_conversation,
@@ -275,6 +275,87 @@ def chat(item: AskItem, current_user: User = Depends(get_current_user)):
         return {"reply": reply, "conversation_id": conv.id}
     finally:
         db.close()
+
+
+# 流式问答接口（需登录）
+@app.post("/chat/stream")
+async def chat_stream(item: AskItem, current_user: User = Depends(get_current_user)):
+    """流式问答 — SSE 逐 token 推送"""
+    # ── 参数范围校验 ──
+    if item.temperature is not None and not (0 <= item.temperature <= 2):
+        raise HTTPException(status_code=400, detail="temperature 必须在 0~2 之间")
+    if item.top_p is not None and not (0 <= item.top_p <= 1):
+        raise HTTPException(status_code=400, detail="top_p 必须在 0~1 之间")
+    if item.max_tokens is not None and item.max_tokens <= 0:
+        raise HTTPException(status_code=400, detail="max_tokens 必须为正整数")
+
+    # ── 会话管理（同步部分） ──
+    db = SessionLocal()
+    try:
+        if item.conversation_id:
+            conv = get_conversation(db, item.conversation_id)
+            if not conv:
+                raise HTTPException(status_code=404, detail="会话不存在")
+            if conv.user_id != current_user.id:
+                raise HTTPException(status_code=403, detail="无权访问此会话")
+        else:
+            conv = create_conversation(db, current_user.id)
+
+        history = []
+        if item.conversation_id:
+            past = get_chat_history(db, item.conversation_id, limit=20)
+            history = [{"role": m.role, "content": m.content} for m in past]
+
+        save_message(db, conv.id, current_user.id, "user", item.question)
+        bump_conversation_count(db, conv)
+
+        conv_id = conv.id
+    finally:
+        db.close()
+
+    # ── SSE 生成器 ──
+    async def event_stream():
+        full_text = ""
+        async for sse_line in get_answer_stream(
+            item.question,
+            history=history,
+            temperature=item.temperature,
+            top_p=item.top_p,
+            max_tokens=item.max_tokens,
+        ):
+            # 捕获最终文本用于持久化
+            if '"type": "done"' in sse_line:
+                import json
+                try:
+                    data = json.loads(sse_line[6:])  # strip "data: "
+                    full_text = data.get("full_text", "")
+                except Exception:
+                    pass
+
+            yield f"{sse_line}\n\n"
+
+        # 流结束后持久化 assistant 回复
+        if full_text:
+            db2 = SessionLocal()
+            try:
+                save_message(db2, conv_id, current_user.id, "assistant", full_text)
+                c = get_conversation(db2, conv_id)
+                if c:
+                    bump_conversation_count(db2, c)
+            except Exception:
+                pass
+            finally:
+                db2.close()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 # 会话列表（需登录）

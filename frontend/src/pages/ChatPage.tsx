@@ -116,6 +116,83 @@ export function ChatPage() {
     return {}
   }, [])
 
+  // ── SSE streaming fetch ──
+  const streamFetch = useCallback(async (
+    question: string,
+    controller: AbortController,
+  ) => {
+    const token = localStorage.getItem('token')
+    const body = JSON.stringify({
+      question,
+      conversation_id: activeConvId,
+      ...getModelSettings(),
+    })
+
+    const res = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body,
+      signal: controller.signal,
+    })
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }))
+      throw new Error(err.detail || '请求失败')
+    }
+
+    const reader = res.body?.getReader()
+    if (!reader) throw new Error('无法读取流式响应')
+
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let fullText = ''
+
+    // Add placeholder assistant message
+    setMessages((prev) => [...prev, { role: 'assistant', content: '' }])
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue
+        const jsonStr = line.slice(6)
+        try {
+          const evt = JSON.parse(jsonStr)
+
+          if (evt.type === 'token') {
+            fullText += evt.content
+            setMessages((prev) => {
+              const updated = [...prev]
+              updated[updated.length - 1] = { role: 'assistant', content: fullText }
+              return updated
+            })
+          } else if (evt.type === 'done') {
+            fullText = evt.full_text || fullText
+            // Update with final text
+            setMessages((prev) => {
+              const updated = [...prev]
+              updated[updated.length - 1] = { role: 'assistant', content: fullText }
+              return updated
+            })
+            // Try to extract conversation_id from the done event, or refresh list
+            refreshConversations()
+          }
+          // tool_start / tool_end are silently ignored in UI for now
+        } catch {
+          // Skip malformed SSE lines
+        }
+      }
+    }
+  }, [activeConvId, getModelSettings, refreshConversations])
+
   // ── Send message ──
   const sendMessage = useCallback(async (question: string) => {
     if (!question.trim() || loading) return
@@ -129,42 +206,37 @@ export function ChatPage() {
     abortRef.current = controller
 
     try {
-      const res = await api<{ reply: string; conversation_id: number }>('/chat', {
-        method: 'POST',
-        body: {
-          question,
-          conversation_id: activeConvId,
-          ...getModelSettings(),
-        },
-        signal: controller.signal,
-      })
-
-      setMessages((prev) => [...prev, { role: 'assistant', content: res.reply }])
-
-      // Update active conversation if new
-      if (!activeConvId || res.conversation_id !== activeConvId) {
-        setActiveConvId(res.conversation_id)
-      }
-
-      // Refresh sidebar list
-      refreshConversations()
+      await streamFetch(question, controller)
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
-        setMessages((prev) => [...prev, { role: 'assistant', content: '⏹ _生成已停止_' }])
+        setMessages((prev) => {
+          const updated = [...prev]
+          const last = updated[updated.length - 1]
+          if (last && last.role === 'assistant' && last.content === '') {
+            updated[updated.length - 1] = { role: 'assistant', content: '⏹ _生成已停止_' }
+          } else {
+            updated.push({ role: 'assistant', content: '⏹ _生成已停止_' })
+          }
+          return updated
+        })
       } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: `❌ 错误: ${err instanceof Error ? err.message : '请求失败'}`,
-          },
-        ])
+        setMessages((prev) => {
+          const updated = [...prev]
+          const last = updated[updated.length - 1]
+          const errMsg = `❌ 错误: ${err instanceof Error ? err.message : '请求失败'}`
+          if (last && last.role === 'assistant' && last.content === '') {
+            updated[updated.length - 1] = { role: 'assistant', content: errMsg }
+          } else {
+            updated.push({ role: 'assistant', content: errMsg })
+          }
+          return updated
+        })
       }
     } finally {
       setLoading(false)
       abortRef.current = null
     }
-  }, [loading, activeConvId, refreshConversations])
+  }, [loading, activeConvId, streamFetch])
 
   // ── Handle form submit ──
   const handleSubmit = useCallback((e?: FormEvent) => {

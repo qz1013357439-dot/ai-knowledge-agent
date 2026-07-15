@@ -6,6 +6,8 @@ from langchain_core.tools import tool
 from langchain_core.messages import HumanMessage, AIMessage
 from app.config import OPENAI_API_KEY, OPENAI_BASE_URL, MODEL_NAME
 import logging
+import json
+from typing import AsyncIterator
 
 logger = logging.getLogger("rag-api.agent")
 
@@ -57,6 +59,7 @@ def _get_agent(temperature: float = 0.1, top_p: float = 0.9, max_tokens: int = 2
         temperature=temperature,
         top_p=top_p,
         max_tokens=max_tokens,
+        streaming=True,
     )
     _agent = create_react_agent(_llm, [knowledge_search])
     _cached_params = current
@@ -103,3 +106,52 @@ def get_answer(
     # 兜底：如果没有任何有效 AIMessage（极端情况）
     logger.warning(f"Agent 未返回有效 AIMessage，消息总数: {len(resp['messages'])}")
     return "[Agent 未生成有效回答，请重试]"
+
+
+async def get_answer_stream(
+    user_query: str,
+    history: list[dict] | None = None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    max_tokens: int | None = None,
+) -> AsyncIterator[str]:
+    """流式调用 Agent，逐 token yield SSE 事件
+
+    每段 yield 是完整的 SSE data 行（不含换行），调用方负责拼 \n\n
+    """
+    agent = _get_agent(
+        temperature=temperature if temperature is not None else 0.1,
+        top_p=top_p if top_p is not None else 0.9,
+        max_tokens=max_tokens if max_tokens is not None else 2048,
+    )
+    messages = []
+
+    if history:
+        for msg in history:
+            if msg["role"] == "user":
+                messages.append(HumanMessage(content=msg["content"]))
+            elif msg["role"] == "assistant":
+                messages.append(AIMessage(content=msg["content"]))
+
+    messages.append(HumanMessage(content=user_query))
+
+    full_reply: list[str] = []
+    async for event in agent.astream_events({"messages": messages}, version="v2"):
+        kind = event.get("event", "")
+
+        if kind == "on_tool_start":
+            tool_name = event.get("name", "unknown")
+            yield f'data: {json.dumps({"type": "tool_start", "tool": tool_name}, ensure_ascii=False)}'
+
+        elif kind == "on_tool_end":
+            yield f'data: {json.dumps({"type": "tool_end"}, ensure_ascii=False)}'
+
+        elif kind == "on_chat_model_stream":
+            chunk = event.get("data", {}).get("chunk")
+            if chunk and chunk.content:
+                full_reply.append(chunk.content)
+                yield f'data: {json.dumps({"type": "token", "content": chunk.content}, ensure_ascii=False)}'
+
+    logger.info(f"Agent 流式回答完成，长度: {len(''.join(full_reply))} 字符")
+    full_text = "".join(full_reply)
+    yield f'data: {json.dumps({"type": "done", "full_text": full_text}, ensure_ascii=False)}'

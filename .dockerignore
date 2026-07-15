@@ -1,0 +1,14 @@
+__pycache__
+*.pyc
+venv/
+.git/
+.gitignore
+.vscode/
+*.md
+!README.md
+frontend/node_modules/
+frontend/dist/
+.env
+data/
+*.log
+logs/
