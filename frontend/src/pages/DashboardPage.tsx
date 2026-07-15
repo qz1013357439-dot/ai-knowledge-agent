@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import {
@@ -20,10 +21,10 @@ interface Stats {
 }
 
 const statCards = [
-  { key: 'document_count' as const, icon: FileText, label: '文档数', color: 'text-accent', bg: 'bg-accent-glow' },
-  { key: 'conversation_count' as const, icon: MessagesSquare, label: '会话数', color: 'text-blue-400', bg: 'bg-blue-500/10' },
-  { key: 'chat_count' as const, icon: MessageSquare, label: '消息数', color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
-  { key: 'user_count' as const, icon: Users, label: '用户数', color: 'text-violet-400', bg: 'bg-violet-500/10' },
+  { key: 'document_count' as const, icon: FileText, label: '文档数', color: 'text-accent', bg: 'bg-accent-glow', link: '/documents' },
+  { key: 'conversation_count' as const, icon: MessagesSquare, label: '会话数', color: 'text-blue-400', bg: 'bg-blue-500/10', link: '/chat' },
+  { key: 'chat_count' as const, icon: MessageSquare, label: '消息数', color: 'text-emerald-400', bg: 'bg-emerald-500/10', link: '/chat' },
+  { key: 'user_count' as const, icon: Users, label: '用户数', color: 'text-violet-400', bg: 'bg-violet-500/10', link: null },
 ]
 
 function timeAgo(iso: string | null): string {
@@ -38,6 +39,7 @@ function timeAgo(iso: string | null): string {
 
 export function DashboardPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [stats, setStats] = useState<Stats | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -71,16 +73,19 @@ export function DashboardPage() {
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {statCards.map(({ key, icon: Icon, label, color, bg }) => (
+          {statCards.map(({ key, icon: Icon, label, color, bg, link }) => (
             <div
               key={key}
-              className="group rounded-panel border border-border bg-surface p-5 transition-all hover:border-accent/20 hover:bg-surface-raised"
+              onClick={() => link && navigate(link)}
+              className={`group rounded-panel border border-border bg-surface p-5 transition-all hover:border-accent/20 hover:bg-surface-raised ${
+                link ? 'cursor-pointer' : ''
+              }`}
             >
               <div className="flex items-center justify-between mb-3">
                 <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${bg} ring-1 ring-border`}>
                   <Icon size={20} className={color} />
                 </div>
-                <ArrowUpRight size={14} className="text-text-muted opacity-0 transition-opacity group-hover:opacity-100" />
+                {link && <ArrowUpRight size={14} className="text-text-muted opacity-0 transition-opacity group-hover:opacity-100" />}
               </div>
               <p className="font-display text-3xl font-bold text-text-primary tabular-nums">
                 {stats ? (stats[key] ?? 0).toLocaleString() : '-'}

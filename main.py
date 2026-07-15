@@ -141,6 +141,7 @@ class AskItem(BaseModel):
     temperature: float | None = None    # 0~2，不传使用默认值
     top_p: float | None = None          # 0~1，不传使用默认值
     max_tokens: int | None = None       # 正整数，不传使用默认值
+    model: str | None = None            # 模型名，不传使用 .env 默认值
 
 
 class LoginItem(BaseModel):
@@ -266,6 +267,7 @@ def chat(item: AskItem, current_user: User = Depends(get_current_user)):
             temperature=item.temperature,
             top_p=item.top_p,
             max_tokens=item.max_tokens,
+            model=item.model,
         )
 
         # 保存 assistant 回复
@@ -322,6 +324,7 @@ async def chat_stream(item: AskItem, current_user: User = Depends(get_current_us
             temperature=item.temperature,
             top_p=item.top_p,
             max_tokens=item.max_tokens,
+            model=item.model,
         ):
             # 捕获最终文本用于持久化
             if '"type": "done"' in sse_line:

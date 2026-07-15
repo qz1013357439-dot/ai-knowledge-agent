@@ -1,13 +1,20 @@
 import { useState, useEffect } from 'react'
 import { Settings, Cpu, Thermometer, Hash, Save } from 'lucide-react'
 
+const MODEL_OPTIONS = [
+  { value: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro', desc: '最新旗舰，综合能力最强' },
+  { value: 'deepseek-chat', label: 'DeepSeek Chat', desc: '通用对话，性价比高' },
+  { value: 'deepseek-reasoner', label: 'DeepSeek Reasoner', desc: '推理增强，擅长逻辑分析' },
+]
+
 interface ModelSettings {
+  model: string
   temperature: number
   topP: number
   maxTokens: number
 }
 
-const defaults: ModelSettings = { temperature: 0.7, topP: 0.9, maxTokens: 2048 }
+const defaults: ModelSettings = { model: 'deepseek-v4-pro', temperature: 0.7, topP: 0.9, maxTokens: 2048 }
 
 function loadSettings(): ModelSettings {
   try {
@@ -33,7 +40,7 @@ export function SettingsPage() {
     setTimeout(() => setSaved(false), 2000)
   }
 
-  const update = (key: keyof ModelSettings, value: number) => {
+  const update = (key: keyof ModelSettings, value: number | string) => {
     setSettings((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -62,16 +69,39 @@ export function SettingsPage() {
           </button>
         </div>
 
-        {/* Model info */}
-        <div className="rounded-panel border border-border bg-surface p-5">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-glow ring-1 ring-accent/30">
-              <Cpu size={20} className="text-accent" />
-            </div>
+        {/* Model selector */}
+        <div className="rounded-panel border border-border bg-surface p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <Cpu size={18} className="text-accent" />
             <div>
-              <p className="font-display text-sm font-semibold text-text-primary">DeepSeek V4 Pro</p>
-              <p className="font-mono text-xs text-text-muted">deepseek-v4-pro</p>
+              <p className="font-display text-sm font-semibold text-text-primary">模型选择</p>
+              <p className="font-mono text-xs text-text-muted">切换不同的大语言模型（切换后首次提问需重建 Agent）</p>
             </div>
+          </div>
+          <div className="grid gap-2">
+            {MODEL_OPTIONS.map((opt) => (
+              <label
+                key={opt.value}
+                className={`flex cursor-pointer items-start gap-3 rounded-input border p-3 transition-colors ${
+                  settings.model === opt.value
+                    ? 'border-accent/50 bg-accent-glow'
+                    : 'border-border hover:bg-surface-raised'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="model"
+                  value={opt.value}
+                  checked={settings.model === opt.value}
+                  onChange={() => update('model', opt.value)}
+                  className="mt-0.5 accent-accent"
+                />
+                <div>
+                  <p className="font-display text-sm font-medium text-text-primary">{opt.label}</p>
+                  <p className="font-mono text-[11px] text-text-muted">{opt.value} — {opt.desc}</p>
+                </div>
+              </label>
+            ))}
           </div>
         </div>
 

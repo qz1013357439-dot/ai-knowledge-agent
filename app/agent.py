@@ -43,19 +43,33 @@ def knowledge_search(query: str):
     content = "\n".join([doc.page_content for doc in docs])
     return content
 
-def _get_agent(temperature: float = 0.1, top_p: float = 0.9, max_tokens: int = 2048):
+def _get_agent(
+    temperature: float = 0.1,
+    top_p: float = 0.9,
+    max_tokens: int = 2048,
+    model: str | None = None,
+):
     """延迟初始化 LLM 和 Agent，参数变化时自动重建"""
     global _llm, _agent, _cached_params
 
-    current = {"temperature": temperature, "top_p": top_p, "max_tokens": max_tokens}
+    effective_model = model or MODEL_NAME
+    current = {
+        "temperature": temperature,
+        "top_p": top_p,
+        "max_tokens": max_tokens,
+        "model": effective_model,
+    }
     if _agent is not None and _cached_params == current:
         return _agent
 
-    logger.info(f"创建 Agent: temperature={temperature}, top_p={top_p}, max_tokens={max_tokens}")
+    logger.info(
+        f"创建 Agent: model={effective_model}, "
+        f"temperature={temperature}, top_p={top_p}, max_tokens={max_tokens}"
+    )
     _llm = ChatOpenAI(
         api_key=OPENAI_API_KEY,
         base_url=OPENAI_BASE_URL,
-        model=MODEL_NAME,
+        model=effective_model,
         temperature=temperature,
         top_p=top_p,
         max_tokens=max_tokens,
@@ -71,6 +85,7 @@ def get_answer(
     temperature: float | None = None,
     top_p: float | None = None,
     max_tokens: int | None = None,
+    model: str | None = None,
 ):
     """调用 Agent 回答问题，支持多轮对话 + LLM 动态参数
 
@@ -80,6 +95,7 @@ def get_answer(
         temperature=temperature if temperature is not None else 0.1,
         top_p=top_p if top_p is not None else 0.9,
         max_tokens=max_tokens if max_tokens is not None else 2048,
+        model=model,
     )
     messages = []
 
@@ -114,6 +130,7 @@ async def get_answer_stream(
     temperature: float | None = None,
     top_p: float | None = None,
     max_tokens: int | None = None,
+    model: str | None = None,
 ) -> AsyncIterator[str]:
     """流式调用 Agent，逐 token yield SSE 事件
 
@@ -123,6 +140,7 @@ async def get_answer_stream(
         temperature=temperature if temperature is not None else 0.1,
         top_p=top_p if top_p is not None else 0.9,
         max_tokens=max_tokens if max_tokens is not None else 2048,
+        model=model,
     )
     messages = []
 

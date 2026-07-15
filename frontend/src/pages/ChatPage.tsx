@@ -110,6 +110,7 @@ export function ChatPage() {
           temperature: s.temperature ?? undefined,
           top_p: s.topP ?? undefined,
           max_tokens: s.maxTokens ?? undefined,
+          model: s.model ?? undefined,
         }
       }
     } catch { /* ignore */ }
