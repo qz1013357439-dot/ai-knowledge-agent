@@ -4,6 +4,8 @@
 
 **面向求职/作品集展示的生产级 AI SaaS 应用。**
 
+![License](https://img.shields.io/badge/license-MIT-green) ![Python](https://img.shields.io/badge/Python-3.12%2B-blue) ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-teal) ![React](https://img.shields.io/badge/React-18-61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6) ![Tailwind](https://img.shields.io/badge/Tailwind-v4-38bdf8) ![LangGraph](https://img.shields.io/badge/LangGraph-ReAct-orange) ![DeepSeek](https://img.shields.io/badge/LLM-DeepSeek%20V4-4d6bfe) ![FAISS](https://img.shields.io/badge/Vector-FAISS-ffd166) ![MySQL](https://img.shields.io/badge/DB-MySQL%208-4479a1) ![Docker](https://img.shields.io/badge/Deploy-Docker%20Compose-2496ed)
+
 ---
 
 ## 系统架构
@@ -33,10 +35,25 @@
 |------|------|
 | 🔐 认证 | JWT 登录 · BCrypt 密码加密 · Admin/Employee RBAC |
 | 📄 知识库 | PDF/DOCX/TXT 上传 · 文档解析 · 文本切分 · FAISS 向量索引 |
-| 🤖 Agent | LangGraph ReAct · 自主判断是否检索知识库 · DeepSeek V4 Pro |
-| 💬 对话 | 多轮对话 · 历史会话 · Markdown 渲染 · 代码高亮 · 停止生成 · 重新生成 |
-| 📊 管理 | Dashboard 统计 · 文档列表/搜索/删除 · 用户管理 |
-| ⚙️ 配置 | LLM 参数调优（Temperature / Top P / Max Tokens）|
+| 🤖 Agent | LangGraph ReAct · 自主判断是否检索知识库 · DeepSeek V4 Pro 动态切换 |
+| 💬 对话 | SSE 流式输出 · 多轮对话 · 历史会话 · Markdown 渲染 · 代码高亮 · 停止/重新生成 · 代码块复制 |
+| 📊 管理 | Dashboard 四维统计 · 统计卡片跳转 · 文档列表/搜索/软删除 · 用户管理 |
+| ⚙️ 配置 | LLM 参数调优（Temperature / Top P / Max Tokens）· 模型切换 |
+| 📱 移动端 | 响应式布局 · 抽屉式侧边栏 · 触屏优化 |
+
+## 界面预览
+
+| 登录 | Dashboard |
+|------|-----------|
+| ![登录](docs/screenshots/01-login.png) | ![Dashboard](docs/screenshots/02-dashboard.png) |
+
+| 对话（新建） | AI 回答（RAG 检索 + SSE 流式输出） |
+|-------------|-----------------------------------|
+| ![对话](docs/screenshots/03-chat.png) | ![AI 回答](docs/screenshots/04-chat-answer.png) |
+
+| 文档管理 | 模型配置 | 移动端 |
+|----------|----------|--------|
+| ![文档管理](docs/screenshots/05-documents.png) | ![模型配置](docs/screenshots/06-settings.png) | ![移动端](docs/screenshots/07-chat-mobile.png) |
 
 ## 技术栈
 
@@ -84,6 +101,12 @@ ai-knowledge-agent/
 │   │       ├── DocumentsPage.tsx    # 知识库管理
 │   │       └── SettingsPage.tsx # 模型参数配置
 │   └── vite.config.ts           # Vite 配置 + API 代理
+├── Dockerfile.backend           # 后端镜像（Uvicorn）
+├── Dockerfile.frontend          # 前端镜像（Nginx 静态服务）
+├── docker-compose.yml           # 三容器编排（Nginx + Uvicorn + MySQL）
+├── tests/                       # 测试用例
+├── docs/screenshots/            # 界面截图
+├── generate_report.py           # 项目技术报告生成脚本
 ├── .env.example                 # 环境变量模板
 ├── requirements.txt             # Python 依赖
 └── README.md
@@ -141,6 +164,19 @@ npm run dev
 
 默认管理员账号：`admin` / `admin123`
 
+### 4. Docker Compose 一键部署（推荐）
+
+```bash
+cp .env.example .env   # 编辑填入 OPENAI_API_KEY 与 MYSQL_ROOT_PASSWORD
+docker compose up -d
+```
+
+- 前端 → http://localhost （端口 80）
+- 后端 → http://localhost:8000
+- Swagger → http://localhost:8000/docs
+
+> 💡 **网络受限时**：Embedding 模型默认从 HuggingFace 下载。若无法访问 huggingface.co，请先下载一次模型缓存到本地，然后设置环境变量 `HF_HUB_OFFLINE=1` 强制使用本地缓存（首次下载可用镜像 `HF_ENDPOINT=https://hf-mirror.com`）。
+
 ## API 接口
 
 ### 认证
@@ -156,6 +192,7 @@ npm run dev
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/chat` | 知识库问答 |
+| POST | `/chat/stream` | SSE 流式问答 |
 | POST | `/upload` | 上传文档（Admin）|
 | GET | `/conversations` | 会话列表 |
 | GET | `/conversations/{id}/messages` | 会话消息 |
@@ -200,15 +237,16 @@ curl -X POST http://127.0.0.1:8000/chat \
 - **全局异常处理**：LLM / DB / 参数校验异常 → 统一 JSON 响应
 - **反 AI 通用美学**：琥珀色点缀 + JetBrains Mono 代码字体 + 命令行提示符风格对话
 - **企业级体验**：会话管理 · 停止生成 · 重新生成 · 代码块复制 · Markdown 渲染
-- **安全默认值**：.env 注入敏感配置 · bcrypt 密码哈希 · JWT 过期验证
+- **SSE 流式输出**：逐字实时渲染 AI 回答，AbortController 支持随时中断
+- **Docker 化**：前端 Nginx + 后端 Uvicorn + MySQL 三容器编排，一键部署
+- **代码拆分**：React.lazy + Suspense 按需加载 Dashboard / Documents / Settings，优化首屏
+- **安全默认值**：.env 注入敏感配置 · bcrypt 密码哈希 · JWT 过期验证 · RBAC 角色控制
 
 ## 待办事项
 
-- [ ] 流式输出（SSE / WebSocket）
-- [ ] 多知识库支持
-- [ ] Docker Compose 一键部署
-- [ ] 前端动态代码拆分（优化首屏加载）
-- [ ] CI/CD（GitHub Actions）
+- [ ] 多知识库支持（知识库隔离与切换）
+- [ ] 单元测试完善（pytest + 前端 Vitest）
+- [ ] CI/CD（GitHub Actions 自动构建与部署）
 
 ## License
 
