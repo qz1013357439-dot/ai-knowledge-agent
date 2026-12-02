@@ -1,6 +1,8 @@
-# Enterprise RAG — AI Knowledge Agent
+# 企业级 RAG 智能问答平台
 
-企业级知识库智能问答平台。上传文档构建私有知识库，基于 LangGraph ReAct Agent + DeepSeek 大模型实现精准检索与回答。
+> Enterprise RAG Q&A Platform — 企业级知识库智能问答系统
+
+上传文档构建私有知识库，基于 LangGraph ReAct Agent + DeepSeek 大模型实现精准检索与回答。
 
 **面向求职/作品集展示的生产级 AI SaaS 应用。**
 
