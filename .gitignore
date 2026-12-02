@@ -23,3 +23,6 @@ data/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Claude Code 本地配置
+.claude/
