@@ -59,15 +59,15 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-6">
-      <div className="mx-auto w-full max-w-4xl space-y-8 animate-fade-in">
+    <div className="flex h-full flex-col overflow-y-auto py-6">
+      <div className="w-full space-y-8 animate-fade-in">
         {/* Header */}
         <div>
           <h1 className="font-display text-2xl font-bold text-text-primary">
             欢迎回来{user?.display_name ? `，${user.display_name}` : ''}
           </h1>
           <p className="mt-1 font-body text-sm text-text-muted">
-            Enterprise RAG Knowledge Agent — 企业知识库智能问答平台
+            企业级 RAG 智能问答平台
           </p>
         </div>
 

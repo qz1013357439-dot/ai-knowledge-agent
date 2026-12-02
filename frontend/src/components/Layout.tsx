@@ -20,7 +20,7 @@ export function Layout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-base">
+    <div className="flex h-screen w-full overflow-hidden bg-base">
       {/* ── Left Rail ── */}
       <aside className="flex w-16 flex-col items-center border-r border-border bg-surface py-6">
         {/* Logo */}
@@ -66,7 +66,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <header className="flex h-14 items-center justify-between border-b border-border px-6">
           <div className="flex items-center gap-3">
             <span className="font-display text-sm font-semibold tracking-wider text-text-primary uppercase">
-              Enterprise RAG
+              企业级 RAG 智能问答平台
             </span>
             <span className="font-mono text-[10px] text-text-muted uppercase tracking-widest">
               Knowledge Agent

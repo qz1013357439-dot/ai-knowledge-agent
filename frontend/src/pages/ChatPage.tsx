@@ -281,77 +281,79 @@ export function ChatPage() {
   const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')
 
   return (
-    <div className="flex h-full">
-      {/* ── Sidebar ── */}
-      <div
-        className={`flex flex-col border-r border-border bg-surface transition-all duration-300 ${
-          sidebarOpen ? 'w-64' : 'w-0 overflow-hidden border-r-0'
-        }`}
-      >
-        {/* New chat button */}
-        <div className="p-3">
-          <button
-            onClick={newChat}
-            className="flex w-full items-center gap-2 rounded-input border border-border px-3 py-2 font-body text-sm text-text-secondary transition-colors hover:border-accent/30 hover:bg-accent-glow hover:text-accent"
-          >
-            <Plus size={16} />
-            新建对话
-          </button>
-        </div>
+    <div className="relative flex h-full">
+      {/* ── Sidebar overlay ── */}
+      {sidebarOpen && (
+        <>
+          <div
+            className="absolute inset-0 z-20 bg-black/50 animate-fade-in"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <div className="absolute left-0 top-0 z-30 flex h-full w-64 flex-col border-r border-border bg-surface shadow-2xl animate-fade-in">
+            <div className="p-3">
+              <button
+                onClick={newChat}
+                className="flex w-full items-center gap-2 rounded-input border border-border px-3 py-2 font-body text-sm text-text-secondary transition-colors hover:border-accent/30 hover:bg-accent-glow hover:text-accent"
+              >
+                <Plus size={16} />
+                新建对话
+              </button>
+            </div>
 
-        {/* Conversation list */}
-        <div className="flex-1 overflow-y-auto px-2 pb-2">
-          {loadingConvs ? (
-            <div className="flex items-center justify-center py-8">
-              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
-            </div>
-          ) : conversations.length === 0 ? (
-            <p className="px-3 py-6 text-center font-body text-xs text-text-muted">
-              暂无对话记录
-            </p>
-          ) : (
-            <div className="space-y-0.5">
-              {conversations.map((conv) => (
-                <button
-                  key={conv.id}
-                  onClick={() => loadConversation(conv.id)}
-                  className={`group w-full rounded-input px-3 py-2.5 text-left transition-colors ${
-                    activeConvId === conv.id
-                      ? 'bg-accent-glow ring-1 ring-accent/20'
-                      : 'hover:bg-surface-raised'
-                  }`}
-                >
-                  <div className="flex items-start gap-2">
-                    <MessageSquare
-                      size={14}
-                      className={`mt-0.5 shrink-0 ${
-                        activeConvId === conv.id ? 'text-accent' : 'text-text-muted'
+            <div className="flex-1 overflow-y-auto px-2 pb-2">
+              {loadingConvs ? (
+                <div className="flex items-center justify-center py-8">
+                  <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
+                </div>
+              ) : conversations.length === 0 ? (
+                <p className="px-3 py-6 text-center font-body text-xs text-text-muted">
+                  暂无对话记录
+                </p>
+              ) : (
+                <div className="space-y-0.5">
+                  {conversations.map((conv) => (
+                    <button
+                      key={conv.id}
+                      onClick={() => loadConversation(conv.id)}
+                      className={`group w-full rounded-input px-3 py-2.5 text-left transition-colors ${
+                        activeConvId === conv.id
+                          ? 'bg-accent-glow ring-1 ring-accent/20'
+                          : 'hover:bg-surface-raised'
                       }`}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`truncate font-body text-xs ${
-                          activeConvId === conv.id
-                            ? 'text-text-primary'
-                            : 'text-text-secondary'
-                        }`}
-                      >
-                        {conv.title || '新的对话'}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[10px] text-text-muted">
-                        {conv.message_count} 条消息
-                      </p>
-                    </div>
-                  </div>
-                </button>
-              ))}
+                    >
+                      <div className="flex items-start gap-2">
+                        <MessageSquare
+                          size={14}
+                          className={`mt-0.5 shrink-0 ${
+                            activeConvId === conv.id ? 'text-accent' : 'text-text-muted'
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`truncate font-body text-xs ${
+                              activeConvId === conv.id
+                                ? 'text-text-primary'
+                                : 'text-text-secondary'
+                            }`}
+                          >
+                            {conv.title || '新的对话'}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[10px] text-text-muted">
+                            {conv.message_count} 条消息
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        </>
+      )}
 
       {/* ── Chat Area ── */}
-      <div className="flex flex-1 flex-col">
+      <div className="flex w-full flex-col">
         {/* Top bar */}
         <div className="flex h-11 items-center border-b border-border px-4">
           <button
@@ -381,17 +383,17 @@ export function ChatPage() {
               </div>
             </div>
           ) : messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center text-center px-6">
-              <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-glow ring-1 ring-accent/30">
+            <div className="flex h-full flex-col justify-center text-center px-6">
+              <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-glow ring-1 ring-accent/30 mx-auto">
                 <MessageSquare size={28} className="text-accent" />
               </div>
               <h2 className="font-display text-xl font-semibold text-text-primary">
-                Enterprise RAG Agent
+                企业级 RAG 智能问答平台
               </h2>
-              <p className="mt-2 max-w-md font-body text-sm leading-relaxed text-text-muted">
+              <p className="mt-2 font-body text-sm leading-relaxed text-text-muted">
                 上传文档到知识库后，向 AI Agent 提问。Agent 会自动检索知识库并结合大模型生成精准回答。
               </p>
-              <div className="mt-8 flex flex-wrap justify-center gap-2">
+              <div className="mt-8 grid grid-cols-3 gap-3">
                 {[
                   '什么是 RAG？',
                   '总结知识库中的文档',
@@ -400,7 +402,7 @@ export function ChatPage() {
                   <button
                     key={hint}
                     onClick={() => sendMessage(hint)}
-                    className="rounded-full border border-border px-4 py-2 font-mono text-xs text-text-secondary transition-colors hover:border-accent/30 hover:bg-accent-glow hover:text-accent"
+                    className="rounded-full border border-border py-2 font-mono text-xs text-text-secondary transition-colors hover:border-accent/30 hover:bg-accent-glow hover:text-accent"
                   >
                     {hint}
                   </button>
@@ -408,7 +410,7 @@ export function ChatPage() {
               </div>
             </div>
           ) : (
-            <div className="mx-auto w-full max-w-3xl space-y-0 px-6 py-4">
+            <div className="w-full space-y-0">
               {messages.map((msg, i) => (
                 <div
                   key={i}
@@ -495,8 +497,8 @@ export function ChatPage() {
         </div>
 
         {/* Input area with controls */}
-        <div className="border-t border-border bg-surface/50 px-4 py-3">
-          <div className="mx-auto max-w-3xl">
+        <div className="border-t border-border bg-surface/50 py-3">
+          <div className="w-full">
             {/* Action buttons row */}
             {messages.length > 0 && (
               <div className="mb-2 flex items-center gap-1">

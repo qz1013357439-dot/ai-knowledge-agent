@@ -44,9 +44,9 @@ export function LoginPage() {
             <Shield size={24} className="text-accent" />
           </div>
           <h1 className="mt-8 font-display text-4xl font-bold leading-tight text-text-primary">
-            Enterprise
+            <span className="text-accent">企业级</span> RAG
             <br />
-            <span className="text-accent">RAG</span> Agent
+            智能问答平台
           </h1>
           <p className="mt-4 max-w-sm font-body text-base leading-relaxed text-text-secondary">
             企业级知识库智能问答平台。上传文档，构建私有知识库，AI Agent 精准回答。
@@ -73,7 +73,7 @@ export function LoginPage() {
               <Shield size={20} className="text-accent" />
             </div>
             <span className="font-display text-lg font-bold text-text-primary">
-              Enterprise RAG
+              企业级 RAG 智能问答平台
             </span>
           </div>
 

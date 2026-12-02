@@ -94,8 +94,8 @@ export function DocumentsPage() {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-6">
-      <div className="mx-auto w-full max-w-4xl space-y-6 animate-fade-in">
+    <div className="flex h-full flex-col overflow-y-auto py-6">
+      <div className="w-full space-y-6 animate-fade-in">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
@@ -224,7 +224,7 @@ export function DocumentsPage() {
                         <td className="px-2 py-3.5">
                           <button
                             onClick={() => setDeleteConfirm(doc)}
-                            className="flex h-7 w-7 items-center justify-center rounded text-text-muted opacity-0 group-hover:opacity-100 hover:bg-danger-glow hover:text-danger transition-all"
+                            className="flex h-7 w-7 items-center justify-center rounded text-text-muted hover:bg-danger-glow hover:text-danger transition-all"
                             title="删除"
                           >
                             <Trash2 size={14} />

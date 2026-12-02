@@ -45,8 +45,8 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-6">
-      <div className="mx-auto w-full max-w-2xl space-y-8 animate-fade-in">
+    <div className="flex h-full flex-col overflow-y-auto py-6">
+      <div className="w-full space-y-8 animate-fade-in">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
